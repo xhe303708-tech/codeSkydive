@@ -1,0 +1,154 @@
+using System.Text.Json;
+
+namespace codeSkydive.Win.Shell;
+
+/// <summary>
+/// App-only preferences stored in %LOCALAPPDATA%\codeSkydive\app-settings.json.
+/// Shared service/model settings live in ConfigStore (%APPDATA%\codeSkydive\config.json).
+/// </summary>
+public sealed class AppPrefs
+{
+    public static AppPrefs Shared { get; } = Load();
+
+    private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
+
+    public event Action? Changed;
+
+    public int StoredServicePort { get; set; } = 18790;
+    public string ServiceHome { get; set; } = "";
+    public bool StartAtLogin { get; set; }
+    public bool OnboardingDone { get; set; }
+    /// <summary>The edition picked in onboarding: "convenient" (sign in, hosted model), "geek" (own model) or "" until picked.</summary>
+    public string Edition { get; set; } = "";
+    public string Language { get; set; } = "";
+    /// <summary>Ctrl+Alt+Space by default: Microsoft Pinyin and other Chinese input methods own Ctrl+Space.</summary>
+    public string LauncherHotkey { get; set; } = ActiveHotkeys.DefaultLauncher;
+    /// <summary>1 once the launcher default moved to Ctrl+Alt+Space (0.1.6); a file from an older version reads 0.</summary>
+    public int ShortcutDefaults { get; set; }
+    public string StopHotkey { get; set; } = "Ctrl+Alt+Esc";
+    /// <summary>Action speed for cursor glides and typing: deliberate | balanced (default) | fast.</summary>
+    public string ActionSpeed { get; set; } = "balanced";
+    /// <summary>Press Esc twice within 1 s to stop a running task (never swallows Esc, disabled in games/quiet).</summary>
+    public bool DoubleEscStop { get; set; } = true;
+    public string VoiceKey { get; set; } = "LeftCtrl";
+    /// <summary>When true (default), foreground games automatically suspend hotkeys, voice hook and popups.</summary>
+    public bool AutoMuteInGames { get; set; } = true;
+    public bool ListenOnOpen { get; set; }
+    public double HudScale { get; set; } = 1.0;
+    public string SpeechEngine { get; set; } = "windows";
+    public string SpeechLanguage { get; set; } = "";
+    public string DoubaoAppId { get; set; } = "";
+    public string Vocabulary { get; set; } = "";
+    public bool VoiceRewrite { get; set; } = true;
+    /// <summary>A pointing word heard while listening ("this", "这个") takes a point shot where the pointer is (PointMarks).</summary>
+    public bool PointShots { get; set; } = true;
+    /// <summary>A left click while listening also takes a point shot there; the click still reaches the app under it.</summary>
+    public bool PointClickMarks { get; set; } = true;
+    /// <summary>How point shots are forwarded when the user asks: "background" (Orca bot or terminal, the model) or "paste" (into the app named).</summary>
+    public string PointForwardMode { get; set; } = "background";
+    /// <summary>Speak command bar replies aloud using the system speech synthesizer.</summary>
+    /// <summary>Voice feedback (HudModel.Speech): on by default since 2026-12-21.</summary>
+    public bool SpeakReplies { get; set; }
+    /// <summary>Loudness of the live model's voice, 0.1 to 1 (change_settings voice_volume: "小声一点").</summary>
+    public double VoiceVolume { get; set; } = 1.0;
+    /// <summary>1 once SpeakReplies was turned on as the new default (AppPrefs.Load).</summary>
+    public int VoiceFeedbackDefaults { get; set; }
+    public bool AutoDownloadUpdates { get; set; } = true;
+    /// <summary>Seconds a finished run's result stays on screen before it fades (OutputExpiry, 2–60).</summary>
+    public int MessageSeconds { get; set; } = 20;
+    /// <summary>1 once MessageSeconds moved from the old 5 s default to 20 s: a value the user picked stays.</summary>
+    public int MessageDefaults { get; set; }
+    /// <summary>Results show under the command bar or RunBadge, where the user looks (default); off: where the run acted.</summary>
+    public bool ResultsAtBar { get; set; } = true;
+    /// <summary>The credits strip was hidden for this plan period and step (CreditsWatch): "&lt;plan_ends_at&gt;|&lt;band&gt;".</summary>
+    public string CreditsStripDismissed { get; set; } = "";
+    /// <summary>When the user last saw the credits strip (CreditsWatch): it then rests for a day.</summary>
+    public DateTime? CreditsStripSeenAt { get; set; }
+
+    public int ServicePort
+    {
+        get
+        {
+            var env = global::codeSkydive.Win.Shell.EnvCompat.Get("CODESKYDIVE_PORT");
+            if (int.TryParse(env, out var p) && p > 0) return p;
+            return StoredServicePort > 0 ? StoredServicePort : 18790;
+        }
+    }
+
+    public static string StateDir
+    {
+        get
+        {
+            return global::codeSkydive.Win.Shell.BrandPaths.LocalStateDir();
+        }
+    }
+
+    public static string PrefsPath => Path.Combine(StateDir, "app-settings.json");
+
+    public static double ClampScale(double value) => Math.Round(Math.Clamp(value, 0.7, 1.6), 2);
+
+    /// <summary>Coerces ActionSpeed to deliberate, balanced or fast.</summary>
+    public static string NormalizeActionSpeed(string? v) => v is "deliberate" or "fast" ? v : "balanced";
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(StateDir);
+            var tmp = PrefsPath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, JsonOpts));
+            File.Move(tmp, PrefsPath, overwrite: true);
+        }
+        catch { }
+        Changed?.Invoke();
+    }
+
+    public void RestoreDefaultShortcuts()
+    {
+        LauncherHotkey = ActiveHotkeys.DefaultLauncher;
+        StopHotkey = ActiveHotkeys.DefaultStop;
+        VoiceKey = "LeftCtrl";
+        Save();
+    }
+
+    private static AppPrefs Load()
+    {
+        try
+        {
+            if (File.Exists(PrefsPath))
+            {
+                var loaded = JsonSerializer.Deserialize<AppPrefs>(File.ReadAllText(PrefsPath));
+                if (loaded != null)
+                {
+                    loaded.HudScale = ClampScale(loaded.HudScale);
+                    loaded.ActionSpeed = NormalizeActionSpeed(loaded.ActionSpeed);
+                    // Every saved file holds MessageSeconds; the old default 5 moves to the new one once.
+                    if (loaded.MessageDefaults < 1) { if (loaded.MessageSeconds == 5) loaded.MessageSeconds = 20; loaded.MessageDefaults = 1; }
+                    loaded.MessageSeconds = Math.Clamp(loaded.MessageSeconds, 2, 60);
+                    if (loaded.ShortcutDefaults < 1) MigrateLauncher(loaded);
+                    // 2026-12-21: "Speak replies aloud" became voice feedback, on by default; files saved before it was
+                    // offered as such turn it on once.
+                    if (loaded.VoiceFeedbackDefaults < 1) { loaded.SpeakReplies = true; loaded.VoiceFeedbackDefaults = 1; }
+                    return loaded;
+                }
+            }
+        }
+        catch { }
+        // First launch: the installer's "Start codeSkydive when I sign in" choice (the Run value) is the default, so
+        // StartupRegistrar.Apply at launch keeps it instead of removing it.
+        return new AppPrefs { StartAtLogin = StartupRegistrar.IsEnabled(), ShortcutDefaults = 1, MessageDefaults = 1, SpeakReplies = true, VoiceFeedbackDefaults = 1 };
+    }
+
+    /// <summary>Before 0.1.6 the launcher default was Ctrl+Space, which Microsoft Pinyin swallows, so the bar did not
+    /// open; a file that still holds that old default moves to Ctrl+Alt+Space once. A key the user changed stays.</summary>
+    static void MigrateLauncher(AppPrefs prefs)
+    {
+        if (prefs.LauncherHotkey == ActiveHotkeys.OldDefaultLauncher) prefs.LauncherHotkey = ActiveHotkeys.DefaultLauncher;
+        prefs.ShortcutDefaults = 1;
+        try
+        {
+            File.WriteAllText(PrefsPath, JsonSerializer.Serialize(prefs, JsonOpts));
+        }
+        catch { }
+    }
+}

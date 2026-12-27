@@ -1,0 +1,27 @@
+<Application
+    x:Class="codeSkydive.Win.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    RequestedTheme="Dark">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <ResourceDictionary Source="ms-appx:///Design/DesignTokens.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <!-- Brand accent sampled from the glass-petal mark, applied to stock WinUI controls and dialogs too. -->
+            <Color x:Key="SystemAccentColor">#5880F4</Color>
+            <Color x:Key="SystemAccentColorLight1">#79B4F8</Color>
+            <Color x:Key="SystemAccentColorLight2">#B2E3FB</Color>
+            <Color x:Key="SystemAccentColorLight3">#E7F1FF</Color>
+            <Color x:Key="SystemAccentColorDark1">#3558D6</Color>
+            <Color x:Key="SystemAccentColorDark2">#2A46B8</Color>
+            <Color x:Key="SystemAccentColorDark3">#1C328F</Color>
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#3B5AD6" />
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#4667E8" />
+            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#5879F5" />
+            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#3558D6" />
+            <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#3F61DE" />
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

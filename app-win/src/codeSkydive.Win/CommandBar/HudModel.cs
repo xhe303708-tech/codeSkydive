@@ -1,0 +1,300 @@
+using codeSkydive.Win.Shell;
+using Microsoft.UI.Dispatching;
+
+namespace codeSkydive.CommandBar;
+
+public enum HudPhase { Idle, Running, Queued, Finished, Failed }
+public enum HudMode { Fresh, Steer, ContinueLast }
+
+/// <summary>
+/// State machine for the command bar: run phase, steering, continuation, queueing while the
+/// service is unavailable, health polling, and SSE event tracking.
+/// </summary>
+public sealed partial class HudModel : IDisposable
+{
+    readonly DispatcherQueue dispatcher;
+    readonly AgentClient client;
+    readonly string serviceUrl;
+    readonly VoiceInput voice;
+    readonly PointMarks pointMarks;
+    /// <summary>What was under the pointer when the user started speaking (PointerContext), sent as the request context.</summary>
+    PointerContext? pointer;
+    readonly CancellationTokenSource cts = new();
+    readonly List<string> transcript = [];
+    readonly List<string> queued = [];
+    readonly List<string> pendingSteers = [];
+    readonly HashSet<string> endedRuns = new(StringComparer.Ordinal);
+    readonly HashSet<string> foreignRuns = new(StringComparer.Ordinal);
+    readonly double[] levels = [0.12, 0.12, 0.12, 0.12, 0.12];
+    DispatcherQueueTimer? pollTimer;
+    string? runId, activeAgentId;
+    bool streaming;
+    int runGeneration;
+
+    public HudPhase Phase { get; private set; } = HudPhase.Idle;
+    /// <summary>The run ended because nothing can decide (signed out, no model): the output card offers Sign in.</summary>
+    public bool OffersSignIn { get; private set; }
+    /// <summary>The run ended before turn 1 because the helper or permissions are not ready: the output card offers Check setup.</summary>
+    public bool OffersSetup { get; private set; }
+    /// <summary>The run was refused in a browser that is off (issue #65): the output card offers to turn it on, after a confirmation.</summary>
+    public string? OffersBrowser { get; set; }
+    /// <summary>Asks to turn the offered browser on: Settings › Browsers opens with its confirmation (HudWindow).</summary>
+    public Action<string>? TurnOnBrowser { get; set; }
+    /// <summary>Opens Settings &gt; Account (HudWindow).</summary>
+    public Action? OpenAccount { get; set; }
+    /// <summary>Opens Onboarding Setup &amp; Permissions page (HudWindow).</summary>
+    public Action? OpenSetup { get; set; }
+    public bool IsListening { get; private set; }
+    public string Text { get; set; } = "";
+    public string Activity { get; private set; } = "";
+    public string ListeningStatus { get; private set; } = "";
+    /// <summary>The panel has room under the status row for an open menu (Voice or Agent), as the macOS HUDModel.menu(_:needsRoom:).</summary>
+    public bool Expanded => menusNeedingRoom.Count > 0;
+    readonly HashSet<string> menusNeedingRoom = new(StringComparer.Ordinal);
+    public void Menu(string name, bool needsRoom) { if (needsRoom) menusNeedingRoom.Add(name); else menusNeedingRoom.Remove(name); }
+    /// <summary>Closes every menu (a run starts, the bar is reset).</summary>
+    public event Action? MenusClosed;
+    void CloseMenus() { if (menusNeedingRoom.Count == 0) return; menusNeedingRoom.Clear(); MenusClosed?.Invoke(); }
+    public bool OutputOpen { get; private set; }
+    public bool StartFresh { get; private set; }
+    public string? LastRunId { get; private set; }
+    public HealthStatus? Health { get; private set; }
+    public IReadOnlyList<string> Transcript => transcript;
+    public IReadOnlyList<double> Levels => levels;
+    public bool IsBusy => Phase == HudPhase.Running || IsListening;
+
+    public HudMode Mode => StartFresh ? HudMode.Fresh : Phase == HudPhase.Running ? HudMode.Steer : LastRunId is not null ? HudMode.ContinueLast : HudMode.Fresh;
+
+    public event Action? StateChanged;
+    public event Action? LevelsChanged;
+    public event Action<string, string, ScreenPoint?, string>? StepReceived;
+    public event Action<string?>? RunEnded;
+    public event Action? RunStarted;
+
+    public HudModel(DispatcherQueue dispatcher, string serviceUrl = "http://127.0.0.1:18790")
+    {
+        this.dispatcher = dispatcher;
+        this.serviceUrl = serviceUrl;
+        client = new AgentClient(serviceUrl);
+        voice = new VoiceInput(dispatcher);
+        pointMarks = new PointMarks(client, dispatcher, () => Text, PointShot);
+        BrowserControl.Changed += OnBrowserChanged;
+        // Windows speech may fall back to another engine after Start returned: show what this take really uses.
+        voice.EngineLabelChanged += () =>
+        {
+            if (!IsListening || voice.ActiveEngineLabel.Length == 0) return;
+            ListeningStatus = voice.ActiveEngineLabel;
+            Notify();
+        };
+
+        pollTimer = dispatcher.CreateTimer();
+        pollTimer.Interval = TimeSpan.FromSeconds(4);
+        pollTimer.Tick += async (_, _) => await PollHealthAndFlushAsync();
+        pollTimer.Start();
+        StartPermissionPolling(); EnsureTtsHook(); StartRunWatch();
+
+        _ = PollHealthAndFlushAsync();
+        _ = FollowEventsAsync(cts.Token);
+    }
+
+    public void Submit(string? said = null, Dictionary<string, object?>? point = null, bool fromVoice = false)
+    {
+        var instruction = (said ?? Text).Trim();
+        if (instruction.Length == 0) return;
+        if (IsListening && !fromVoice) StopListeningSession(exitVoiceMode: true);
+        if (!fromVoice) Text = "";
+        if (RecallReply(instruction)) { pointer = null; return; }
+        LastInstruction = instruction;
+        // A new instruction (typed or spoken) while an old run has been stuck for >15 s supersedes it instead of steering.
+        var supersede = Phase == HudPhase.Running && DateTime.UtcNow - runStartedAt > TimeSpan.FromSeconds(15);
+        if (supersede && runId is { } stuckId) { MarkEnded(stuckId); _ = client.StopAsync(stuckId); }
+        if (supersede) { runId = null; Phase = HudPhase.Idle; }
+        var context = (pointer ?? PointerContext.Capture())?.Json();
+        if (point is not null) (context ??= [])["point"] = point;
+        pointer = null;
+        switch (supersede ? HudMode.Fresh : Mode)
+        {
+            case HudMode.Steer:
+                Activity = Loc.Format("Bar_Steering", instruction);
+                Note(Activity);
+                Notify();
+                if (runId is not null) _ = client.SteerAsync(runId, instruction, context);
+                else pendingSteers.Add(instruction);
+                break;
+            case HudMode.ContinueLast:
+                Begin(Loc.Format("Bar_Continuing", instruction));
+                var last = LastRunId;
+                var continueToken = runGeneration;
+                _ = Task.Run(async () =>
+                {
+                    var id = await client.SteerAsync(last, instruction, context);
+                    dispatcher.TryEnqueue(() =>
+                    {
+                        if (continueToken != runGeneration) return;
+                        if (id is not null) Started(id);
+                        else _ = RequestAsync(instruction, null, context, continueToken);
+                    });
+                });
+                break;
+            default:
+                var thread = StartFresh ? "new" : null;
+                StartFresh = false;
+                Begin(Loc.T("Bar_Planning"));
+                _ = RequestAsync(instruction, thread, context, runGeneration);
+                break;
+        }
+    }
+
+    public void NewTask()
+    {
+        SpeechOutput.Shared.Stop();
+        StartFresh = true;
+        LastRunId = null;
+        Text = "";
+        LastInstruction = null;
+        if (Phase is not (HudPhase.Running or HudPhase.Queued)) { Phase = HudPhase.Idle; Activity = ""; CloseMenus(); OutputOpen = false; }
+        Notify();
+    }
+
+    public void SetOutputOpen(bool open)
+    {
+        if (OutputOpen == open) return;
+        OutputOpen = open;
+        Notify();
+    }
+
+    /// <param name="expired">The card timed out (OutputExpiry): a reply still being spoken carries on.</param>
+    public void DismissOutput(bool expired = false)
+    {
+        if (Phase is HudPhase.Running or HudPhase.Idle) return;
+        if (!expired) SpeechOutput.Shared.Stop();
+        Recall.Release();
+        queued.Clear();
+        OffersSignIn = false;
+        OffersSetup = false;
+        OffersBrowser = null;
+        VoiceFix = SpeechTrouble.None;
+        Phase = HudPhase.Idle;
+        Activity = "";
+        LastInstruction = null;
+        CloseMenus();
+        OutputOpen = false;
+        Notify();
+    }
+
+    public void Stop()
+    {
+        SpeechOutput.Shared.Stop();
+        if (IsListening && Phase != HudPhase.Running) { EndVoice(send: false); return; }
+        if (IsListening) StopListeningSession(); // Esc stops the task, not voice mode: keep listening for the next one
+        if (Phase != HudPhase.Running) return;
+        var id = runId;
+        runGeneration++;
+        _ = client.StopAsync(id);
+        MarkEnded(id);
+        pendingSteers.Clear();
+        Phase = HudPhase.Idle;
+        Activity = Loc.T("Bar_Stopped");
+        Note(Activity);
+        CloseMenus();
+        OutputOpen = false;
+        RunEnded?.Invoke(activeAgentId);
+        activeAgentId = null;
+        Notify();
+    }
+
+    public async Task SetDeciderAsync(Dictionary<string, object?> body)
+    {
+        await client.SetDeciderAsync(body);
+        await PollHealthAndFlushAsync();
+    }
+
+    void Begin(string line)
+    {
+        SpeechOutput.Shared.Stop();
+        Recall.Release();
+        if (runId is not null) endedRuns.Add(runId);
+        pendingSteers.Clear();
+        OffersSignIn = false;
+        OffersSetup = false;
+        OffersBrowser = null;
+        VoiceFix = SpeechTrouble.None;
+        ResetPermissionState();
+        runStartedAt = DateTime.UtcNow;
+        runGeneration++; BeginRunWatch();
+        Phase = HudPhase.Running;
+        runId = null;
+        Activity = line;
+        transcript.Clear(); streaming = false;
+        CloseMenus();
+        OutputOpen = false;
+        Notify();
+        RunStarted?.Invoke();
+    }
+
+    async Task RequestAsync(string instruction, string? thread, Dictionary<string, object?>? context, int token)
+    {
+        var result = await client.RunAsync(instruction, context, thread);
+        dispatcher.TryEnqueue(() =>
+        {
+            if (token != runGeneration) { if (result.Started) endedRuns.Add(result.Value); return; } // never adopt a stale start
+            if (result.Started) { Started(result.Value); return; }
+            if (Phase != HudPhase.Running || runId is not null) return;
+            queued.Add(instruction);
+            pendingSteers.Clear();
+            Phase = HudPhase.Queued;
+            Activity = Loc.Format("Bar_Queued", instruction, result.Value);
+            RunEnded?.Invoke(activeAgentId);
+            activeAgentId = null;
+            Notify();
+        });
+    }
+
+    void Started(string id)
+    {
+        if (Phase != HudPhase.Running || runId is not null)
+        {
+            if (Phase != HudPhase.Running) LastRunId = StartFresh ? null : id;
+            return;
+        }
+        endedRuns.Remove(id);
+        runId = id;
+        var toSend = pendingSteers.ToArray();
+        pendingSteers.Clear();
+        foreach (var s in toSend) _ = client.SteerAsync(id, s);
+    }
+
+    async Task PollHealthAndFlushAsync()
+    {
+        var h = await client.HealthAsync(cts.Token);
+        dispatcher.TryEnqueue(() =>
+        {
+            var changed = !Equals(Health, h);
+            Health = h;
+            WatchRun(h);
+            if (Phase == HudPhase.Queued && queued.Count > 0 && Health is { Ok: true })
+            {
+                var next = queued[0];
+                queued.RemoveAt(0);
+                Phase = HudPhase.Idle;
+                Submit(next);
+                return;
+            }
+            if (changed) Notify();
+        });
+    }
+
+    void MarkEnded(string? id) { if (id is null) return; endedRuns.Add(id); if (!StartFresh) LastRunId = id; runId = null; }
+    void Note(string line) { streaming = false; HudTranscript.Note(transcript, line); }
+    void Notify() => StateChanged?.Invoke();
+
+    public void Dispose()
+    {
+        SpeechOutput.Shared.Stop();
+        cts.Cancel();
+        pollTimer?.Stop(); permTimer?.Stop(); StopRunWatch();
+        BrowserControl.Changed -= OnBrowserChanged;
+        voice.Dispose();
+        cts.Dispose();
+    }
+}
