@@ -1,0 +1,297 @@
+// The check before "done": a planner may not end a run on an answer while an app it changed has
+// not been looked at again since. The tool result of an action carries the app state, but a model
+// that expects success reads it as success (a click above the Dark thumbnail answered "Dark Mode
+// has been turned on" while the result said nothing changed). So when the model answers while an
+// app it acted on is unobserved, the run asks it once more to observe that app with a screenshot
+// and compare it with every part of the request, and to answer only from what it sees.
+// observe and wait_for on an app count as looking at it; the gate asks at most MAX_ASKS times a run.
+// Looking is not enough with a model that expects success: after the look, Mars-1.8 Ember still
+// wrote "I have written the email" over an empty inbox. So once every changed app has been seen,
+// an answer gets a verdict (judge.js): one more request, without tools and blind to the run, that
+// compares the request part by part with each changed app's first and newest state and replies
+// DONE or NOT DONE: <what is missing>. NOT DONE sends the run back to work (at most MAX_VERDICTS
+// times); still NOT DONE, the run ends as not done with that reason instead of the model's claim.
+// An answer after NOT DONE that changed nothing is judged again (or ends the run as not done): the
+// planner repeating its claim never overrules a verdict.
+// A request to change something that ends with nothing changed is checked too (idle.js): asked to
+// delete duplicate photos, runs answered "no obvious duplicates" over a library holding two identical
+// pictures, and one answered so without opening Photos at all (2026-12-21). Such an answer is sent
+// back to look first, then to look at a screenshot, and then gets a verdict on that screenshot.
+import { highRiskText } from "../executor/highrisk.js";
+export { withBrowserNotice } from "../executor/browsers.js"; // for loop.js
+import { judgeMessages, parseVerdict } from "./judge.js";
+import { IdleCheck } from "./idle.js";
+import { lookFor } from "./look.js";
+import { webStuck, WEB_PUSH, LOOK_AGAIN } from "./webcheck.js";
+import { isNativeTool } from "./native-tools/index.js";
+
+const CHANGES = new Set(["click", "type_text", "press_key", "scroll", "draw"]);
+const CHECKS = new Set(["observe", "wait_for"]);
+// Opening an app is not doing the task in it: a live planner opened Calculator and answered 1024 x 1024
+// from its own arithmetic without pressing a key (2026-12-19, 5 of 5 runs on one live model).
+const OPENS = new Set(["open_app", "activate_app"]);
+export const MAX_ASKS = 2;
+export const MAX_VERDICTS = 2;
+
+// An answer that says the task is blocked. A planner reads the recent tasks in its prompt and
+// repeated one's "The Mac's screen is locked" without a single look, long after the unlock.
+const BLOCKED = /\b(locked|unlock|permission|not (open|running|available|found|visible)|cannot|can't|unable)\b/i;
+export const ACT_FIRST = (apps) => `You opened or looked at ${apps} but have not done anything in it. If the request asks you to do something there ` +
+  "(calculate, type, change or create something), do it now in that app with its controls, even if the app already seems to " +
+  "show the answer: what it showed before you acted may be left from an earlier task. Then observe it and answer only from what " +
+  "it shows after your own steps; never give a result from your own knowledge or arithmetic. If the request only asked to open it or to read " +
+  "something from it, answer from what you observed.";
+export const LOOK_FIRST = "You have not looked at any app in this run, so you cannot know that. What stopped an earlier task may be gone: " +
+  "observe the app the request is about (screenshot true), then continue the task or say what you saw.";
+
+// The end text of a run that stays not done, in the language of the user's words (the HUD shows it as is):
+// Chinese words (Han, no kana) get a Chinese prefix, any other the English one. The judge writes why in that language.
+export const notDone = (why, said = []) => (/\p{Script=Han}/u.test(said.join("")) && !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(said.join("")) ? `未完成：${why}` : `Not done: ${why}`);
+
+// An answer in which the model says the task could not be done, or only partly: it starts with "NOT DONE:" (rule 7 of the
+// system prompt) or a Chinese "未完成：" / "无法完成：" / "未能完成：". Such a run ends unfinished:
+// returns the text the user sees, in the user's words, or null for an answer that claims nothing of the kind.
+const CLAIM = /^\s*\**\s*(?:NOT DONE|未完成|无法完成|未能完成)\s*\**\s*[:：]\s*/i;
+export const notDoneClaim = (text, said = []) => (CLAIM.test(text ?? "") ? notDone(text.replace(CLAIM, "").trim(), said) : null);
+
+// A call refused because its app is high-risk (executor/highrisk.js) ends the run at once with why, in the user's
+// language: the user learns it was refused, and the planner never looks for another way into a browser or terminal.
+export const highRiskStop = (results, said = []) => { const hit = results.find((r) => r.failed?.highRisk)?.failed.highRisk; return hit ? highRiskText(hit, said) : null; };
+
+const ok = (text) => !/^(error|failed|cancelled)/.test(text ?? "");
+const appOf = (call) => { try { return JSON.parse(call.function.arguments || "{}").app ?? null; } catch { return null; } };
+
+// The judge of an AgentRun (loop.js), or null when it has none: a realtime brain keeps one session per run.
+export const judgeOf = (run, signal) => {
+  if (!(run.judge && !run.stateful)) return null;
+  const j = { brain: run.brain, said: run.said, signal, emit: run.emit, look: run.observe ? (app) => lookFor(run, app, j.signal) : null };
+  return j;
+};
+
+export class Verifier {
+  // actFirst: send an answer back once when the run opened an app but acted in none (live planners, loop.js).
+  // said: the user's words of this run (AgentRun.said, kept current by steers), as a function.
+  constructor({ enabled = true, actFirst = false, said = () => [] } = {}) {
+    this.enabled = enabled;
+    this.said = said; // the user's words of the run (webcheck.js)
+    this.actFirst = actFirst;
+    this.idle = new IdleCheck(said);
+    this.opened = new Map(); // lowercased app -> the name the model used: apps opened or observed (OPENS, CHECKS)
+    this.acted = false; // any app was changed in this run
+    this.launched = null; // the app the last open_app started in the background, until it is brought up or quit (front.js)
+    this.actAsked = false;
+    this.unchecked = new Map(); // lowercased app -> the name the model used
+    this.changedAt = new Map(); // lowercased app -> when the run last changed it
+    this.asks = 0;
+    this.changed = false; // anything changed since the last verdict
+    this.verdicts = 0;
+    this.rejected = null; // the reason of the last NOT DONE, until a DONE
+    this.looked = false; // an app was observed in this run
+    this.blockAsked = false;
+    this.states = new Map(); // lowercased app -> {app, before, now, changed}; sides are {state, image}
+    this.typed = new Map(); // lowercased app -> texts type_text sent there (webcheck.js)
+    this.web = new Set(); // lowercased apps open_app opened a url or search in, checked by its own result (weblink.js)
+    this.webAsked = false;
+    this.freshAsked = false;
+    this.version = 0; // increments on every note(); a speculative verdict belongs to one version
+    this.prefetched = null; // verdict request started while the planner thinks about its next turn
+  }
+
+  appsForVerdict() {
+    // Every app the run read, the changed ones first: an unchanged one may be the source the request names.
+    return [...this.states.values()].filter((s) => s.now).sort((a, b) => b.changed - a.changed);
+  }
+
+  /**
+   * Start the verdict request as soon as a tool turn ends, in parallel with the planner's next
+   * turn (remote planners only: `brain.concurrentJudge`). `review()` consumes it when the next
+   * answer arrives without more tool calls; anything that calls `note()` (or `discardPrefetch`)
+   * aborts it and restores the verifier counters/state the observation used. The verdict logic
+   * itself is unchanged; only the wait overlaps the planner's turn.
+   */
+  prefetch(judge) {
+    if (this.prefetched) return this.prefetched;
+    if (!this.enabled || process.env.CODESKYDIVE_SPECULATIVE_JUDGE === "0" || !judge?.brain?.concurrentJudge || !judge?.look || !this.changed || this.verdicts >= MAX_VERDICTS) return null;
+    if (!this.states.size) return null;
+    const before = {
+      asks: this.asks, looked: this.looked, unchecked: new Map(this.unchecked),
+      states: new Map([...this.states].map(([k, s]) => [k, { ...s }])),
+    };
+    const ctl = new AbortController();
+    const j = { ...judge, signal: ctl.signal };
+    const spec = { ctl, before, version: this.version, skip: false, observed: null, promise: null };
+    let release;
+    spec.observed = new Promise((ok) => { release = ok; });
+    spec.promise = (async () => {
+      if (this.unchecked.size) await this.lookNow(j, ctl.signal);
+      if (ctl.signal.aborted || this.unchecked.size) { spec.skip = true; release(); return null; }
+      release();
+      const apps = this.appsForVerdict();
+      let r = null, err = null;
+      try {
+        r = await j.brain.turn({ messages: judgeMessages(j.said ?? [], apps), signal: ctl.signal, onToolCall() {} });
+      } catch (e) {
+        if (ctl.signal.aborted) return null;
+        err = e;
+      }
+      return { r, err, apps: apps.map((s) => s.app) };
+    })();
+    spec.promise.catch(() => {});
+    this.prefetched = spec;
+    return spec;
+  }
+
+  // Drop a pending speculative verdict; `restore` puts counters/observations back as they were
+  // before its look (used when the planner keeps acting or a different review path wins).
+  discardPrefetch(restore = true) {
+    const spec = this.prefetched;
+    this.prefetched = null;
+    if (!spec) return;
+    spec.ctl.abort();
+    if (!restore) return;
+    this.asks = spec.before.asks;
+    this.looked = spec.before.looked;
+    this.unchecked = new Map(spec.before.unchecked);
+    this.states = new Map(spec.before.states);
+  }
+
+  applyVerdict(judge, apps, r, err, signal) {
+    if (err && signal?.aborted) throw signal.reason ?? err;
+    if (err) judge.emit?.({ type: "verdict", error: err.message });
+    const v = r ? parseVerdict(r.text) : null;
+    if (r) judge.emit?.({ type: "verdict", n: this.verdicts, apps, done: v?.done ?? null, text: (r.text ?? "").slice(0, 2000) });
+    if (!v || v.done) { this.rejected = null; return null; } // DONE, or no verdict to be had: the answer stands
+    this.rejected = v.why;
+    if (this.verdicts >= MAX_VERDICTS) return { end: notDone(v.why, judge.said) };
+    return { push: `A check of the screen says the task is not done: ${v.why}. Fix that part in the app itself, ` +
+      "then observe the app again before you answer. Do not answer again until the app shows it." };
+  }
+
+  // After an answer: {push: message} to send the run back, {end: text} to end it as not done, or
+  // null to let the answer stand. judge: judgeOf(run), or null.
+  // seenAt: VideoPump.seenAt of a live planner's run, or undefined.
+  async review(tools, judge, answer = "", seenAt) {
+    this.sawLive(seenAt);
+    // Let a prefetched look finish so `unchecked` is current; a failed look falls back to the
+    // ordinary path below (restoring the counters/observations the speculation used).
+    if (this.prefetched) {
+      const p = this.prefetched;
+      await p.observed;
+      if (p.version !== this.version) this.discardPrefetch(false);
+      else if (p.skip) this.discardPrefetch();
+    }
+    if (this.enabled && !this.looked && !this.blockAsked && BLOCKED.test(answer) && tools.some((t) => t.function?.name === "observe")) {
+      this.blockAsked = true;
+      return { push: LOOK_FIRST };
+    }
+    if (this.enabled && this.actFirst && !this.acted && !this.actAsked && this.opened.size) {
+      this.actAsked = true;
+      return { push: ACT_FIRST([...this.opened.values()].map((a) => `"${a}"`).join(", ")) };
+    }
+    // With a judge, the run looks at the changed apps itself: asking the planner to observe costs two model turns.
+    if (this.enabled && judge?.look && judge?.brain && this.unchecked.size && this.asks < MAX_ASKS) await this.lookNow(judge);
+    const ask = this.ask(tools);
+    if (ask) return { push: ask };
+    // A browser page that never loaded is not done, whatever the planner or a judge reads into the typed text.
+    const said = judge?.said ?? this.said() ?? [];
+    const stuck = this.enabled ? webStuck({ states: this.states, typed: this.typed, web: this.web, said, changedAt: this.changedAt }) : null;
+    if (stuck?.fresh) { if (!this.freshAsked && tools.some((t) => t.function?.name === "observe")) { this.freshAsked = true; return { push: LOOK_AGAIN(stuck.fresh) }; } }
+    else if (stuck && !this.webAsked) { this.webAsked = true; return { push: WEB_PUSH(stuck.en) }; }
+    else if (stuck) return { end: notDone(notDone("", said).startsWith("未") ? stuck.zh : stuck.en, said) }; // the user's language
+    const idle = this.enabled && !this.acted && !this.rejected ? this.idle.review(this, tools, judge) : null;
+    if (idle?.push) { this.discardPrefetch(); return idle; }
+    if (!this.enabled || !judge?.brain || (!this.changed && !this.rejected && !idle?.judge)) return null;
+    if (this.verdicts >= MAX_VERDICTS) return this.rejected ? { end: notDone(this.rejected, judge.said) } : null;
+    this.verdicts++;
+    this.changed = false;
+    const spec = this.prefetched && this.prefetched.version === this.version ? this.prefetched : null;
+    this.prefetched = null;
+    if (spec) {
+      const out = await spec.promise.catch(() => null);
+      if (judge.signal?.aborted) throw judge.signal.reason ?? new Error("aborted");
+      if (out) return this.applyVerdict(judge, out.apps, out.r, out.err, judge.signal);
+    }
+    const apps = this.appsForVerdict();
+    // The verdict request never calls tools; send no tool schemas, so the judge prompt stays small
+    // and a gateway does not spend time on schemas it is forbidden to use (`toolChoice: "none"`).
+    const r = await judge.brain.turn({ messages: judgeMessages(judge.said ?? [], apps), signal: judge.signal, onToolCall() {} })
+      .catch((e) => { if (judge.signal?.aborted) throw e; judge.emit?.({ type: "verdict", error: e.message }); return null; });
+    return this.applyVerdict(judge, apps.map((s) => s.app), r, null, judge.signal);
+  }
+
+  // One turn's results ({call, text, app?, state?, image?}), in the order they ran.
+  note(results) {
+    this.discardPrefetch();
+    this.version++;
+    for (const r of results) {
+      const name = r.call.function.name;
+      if (isNativeTool(name) && ok(r.text)) { this.acted = true; this.looked = true; continue; }
+      const app = r.app ?? appOf(r.call);
+      if (!app) continue;
+      const key = app.toLowerCase();
+      if ((OPENS.has(name) || CHECKS.has(name)) && ok(r.text)) this.opened.set(key, app);
+      if (CHANGES.has(name)) this.acted = true;
+      if (name === "open_app" && ok(r.text)) this.launched = app;
+      if (name === "open_app" && ok(r.text) && /"(url|search)"\s*:\s*"\S/.test(r.call.function.arguments ?? "")) { this.web.add(key); this.acted = true; }
+      if (name === "type_text") { try { this.typed.set(key, [...(this.typed.get(key) ?? []), String(JSON.parse(r.call.function.arguments).text ?? "")]); } catch {} }
+      else if (this.launched?.toLowerCase() === key && (name === "activate_app" || name === "quit_app")) this.launched = null;
+      // An action's result is the state after it, so the app counts as changed before that state is kept.
+      if (CHANGES.has(name)) { this.unchecked.set(key, app); this.changedAt.set(key, Date.now()); this.changed = true; this.mark(key, app); }
+      if (r.state || r.image) this.see(key, app, { state: r.state, image: r.image, at: Date.now() });
+      if (CHANGES.has(name)) continue;
+      if (CHECKS.has(name) && ok(r.text)) { this.unchecked.delete(key); this.looked = true; }
+    }
+  }
+
+  see(key, app, side) {
+    const s = this.states.get(key) ?? { app, before: null, now: null, changed: false };
+    // The first state read before any change is "before".
+    if (!s.before && !s.changed) s.before = side;
+    s.now = side;
+    this.states.set(key, s);
+  }
+
+  mark(key, app) {
+    const s = this.states.get(key) ?? { app, before: null, now: null, changed: false };
+    s.changed = true;
+    this.states.set(key, s);
+  }
+
+  // A live planner sees the app it works on as video (video.js): a frame that went into its session after the
+  // run's last change of an app is a look at the result, so it is not sent back to observe that app. Without
+  // this a Doubao run that read 5499 off the streamed Calculator was asked to observe, and its second answer
+  // dropped the result (2026-12-20).
+  sawLive(seenAt) {
+    for (const key of [...this.unchecked.keys()]) {
+      if ((seenAt?.get(key) ?? 0) > (this.changedAt.get(key) ?? Infinity)) { this.unchecked.delete(key); this.looked = true; }
+    }
+  }
+
+  // Observe every unchecked app (screenshot) for the verdict; an app that cannot be read stays unchecked for ask().
+  async lookNow(judge, signal = null) {
+    this.asks++;
+    const apps = [...this.unchecked.entries()];
+    const seen = await Promise.all(apps.map(([, app]) => judge.look(app).catch(() => null)));
+    if (signal?.aborted) return; // a discarded prefetch must not mutate the state restored by discardPrefetch
+    apps.forEach(([key, app], i) => {
+      const r = seen[i];
+      if (!r?.state && !r?.image) return;
+      this.see(key, app, { state: r.state, image: r.image, at: Date.now() });
+      this.unchecked.delete(key);
+      this.looked = true;
+    });
+  }
+
+  // The message that sends the model back to check, or null when its answer may stand.
+  // tools: the tools of this run; without observe there is nothing to check with.
+  ask(tools = []) {
+    if (!this.enabled || !this.unchecked.size || this.asks >= MAX_ASKS) return null;
+    if (!tools.some((t) => t.function?.name === "observe")) return null;
+    this.asks++;
+    const apps = [...this.unchecked.values()].map((a) => `"${a}"`).join(", ");
+    return `Before you answer, check the result yourself: you changed ${apps} and have not looked at it since. ` +
+      `Call observe with screenshot true on ${this.unchecked.size > 1 ? "each of them" : "it"} (and on any other app the request names), ` +
+      `then compare what you see with every part of the user's request. Say the task is done only if that observation shows it; ` +
+      `if it does not, keep working, or say plainly what is not done.`;
+  }
+}
