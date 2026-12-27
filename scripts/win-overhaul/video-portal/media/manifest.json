@@ -1,0 +1,29 @@
+[
+  {
+    "id": "clip-1",
+    "title": "流光圆环",
+    "category": "自然",
+    "duration": 14,
+    "src": "media/clip-1.webm",
+    "bytes": 744504,
+    "mime": "video/webm;codecs=vp8"
+  },
+  {
+    "id": "clip-2",
+    "title": "律动音柱",
+    "category": "几何",
+    "duration": 14,
+    "src": "media/clip-2.webm",
+    "bytes": 376612,
+    "mime": "video/webm;codecs=vp8"
+  },
+  {
+    "id": "clip-3",
+    "title": "旋转色块",
+    "category": "动物",
+    "duration": 14,
+    "src": "media/clip-3.webm",
+    "bytes": 1488509,
+    "mime": "video/webm;codecs=vp8"
+  }
+]

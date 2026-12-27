@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>codeSkydive · 本地视频门户</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="logo" id="logo">🎬 codeSkydive Video</div>
+  <div class="search">
+    <input id="search-input" type="text" placeholder="搜索标题 / 分类…" aria-label="搜索视频">
+    <button id="search-btn" type="button">搜索</button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs" aria-label="分类">
+  <button class="tab active" data-cat="全部">全部</button>
+  <button class="tab" data-cat="自然">自然</button>
+  <button class="tab" data-cat="动物">动物</button>
+  <button class="tab" data-cat="几何">几何</button>
+</nav>
+
+<main class="grid" id="cards" aria-label="视频列表"></main>
+
+<!-- Entry modal / simulated banner popup -->
+<div class="modal" id="entry-modal" role="dialog" aria-label="欢迎弹窗">
+  <div class="modal-card">
+    <button class="modal-close" id="modal-close" aria-label="关闭弹窗">×</button>
+    <h2>欢迎来到本地视频门户</h2>
+    <p>这是 codeSkydive 验收测试用的模拟站点，所有视频均在本机生成。</p>
+  </div>
+</div>
+
+<!-- Player view -->
+<section class="player hidden" id="player">
+  <div class="player-head">
+    <button id="back" type="button">← 返回</button>
+    <h2 id="player-title">—</h2>
+  </div>
+  <video id="video" aria-label="player-video" controls preload="metadata" loop playsinline></video>
+  <div class="controls">
+    <button id="play-pause" type="button">播放</button>
+    <button id="fullscreen" type="button">全屏</button>
+    <input id="progress" type="range" min="0" max="100" value="0" aria-label="进度条">
+    <span id="time">00:00 / 00:00</span>
+  </div>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>
