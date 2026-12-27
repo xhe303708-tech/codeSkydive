@@ -123,6 +123,12 @@ section h2 {
   background: linear-gradient(120deg, var(--blue), var(--violet));
 }
 
+.open-code-note {
+  margin: 22px 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
 .hero-art {
   display: grid;
   place-items: center;

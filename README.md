@@ -12,13 +12,22 @@
 
 # codeSkydive
 
-**Give any AI agent hands on your computer — with local execution and proof it worked.**
+**Say it. codeSkydive does it.**
 
-codeSkydive is a computer-use execution layer for AI agents. A user tells an agent what they want in plain language; the agent sends one intent to codeSkydive; codeSkydive operates the real desktop, application or taskbar, then verifies what happened and reports the result.
+**Turn natural language into real computer actions — and verified results.**
 
-It is not another chat app and not a model. It is the layer that makes an AI model useful on a real computer: it knows where to click, how to type, when to wait, how to recover, and how to prove that the job is done.
+Open the voice or command bar and say what you want: “click that button,” “type 12+30=,” “play 2048.” An AI agent understands the intent and plans the steps; codeSkydive carries them out on your real computer, verifies what changed, and reports back. **No automation scripts. No hands on the mouse and keyboard. Just speak.**
+
+codeSkydive is not a model and not another chat app. It is the local execution layer that gives any AI agent hands on a real desktop — while keeping the user in control.
 
 <p align="center"><img src="submission/assets/architecture.png" width="820" alt="codeSkydive architecture: agents connect through MCP to the Node.js service; the service drives the platform helper, the WinUI feedback layer and the target desktop, application or taskbar"></p>
+
+## Say it. It happens.
+
+1. **Speak.** Open the command bar and state the outcome in your own words — or type it.
+2. **The agent understands.** Your AI agent turns the sentence into a plan: the app, the target, the steps.
+3. **codeSkydive acts.** It clicks, types, scrolls, drags and waits on the real desktop, application or browser.
+4. **You get proof.** It reads the result back and returns `confirmed`, `partial`, `unverifiable`, `suspected_noop` or `refused` — not just “clicked”.
 
 ## See it work
 
@@ -35,9 +44,13 @@ These are fresh recordings from the current Windows build, made for this reposit
 - **Work across the real desktop.** Desktop icons, application windows and the Windows taskbar are first-class targets. The native helper uses UIA, MSAA and Win32 and returns a picture of what changed.
 - **Automate browsers too.** Chromium pages can use the fast CDP route; anything unsupported falls back to real keyboard and mouse input. The 2048 recording above is this route in action.
 - **Use it for everyday work.** Calculator and Notepad, forms and settings windows, batch clicks, spreadsheet cells, file dialogs, browser games like 2048, and repeatable desktop chores.
-- **Let the model stay yours.** You choose a local model, an OpenAI-compatible endpoint or a hosted relay. API keys stay in your local configuration.
+- **Let the model stay yours.** You choose a local model, an OpenAI-compatible endpoint, a hosted relay or OpenCode CLI. API keys stay in your local configuration.
 - **Stay in control.** Background input is the default; foreground input needs a reason. Password fields and credential surfaces fail closed before any cloud request. High-risk apps, elevated windows and an active user produce explicit refusals or deferrals.
 - **See the agent work.** The built-in text/voice bar, result card and CUA cursor overlay show the target, the action and the outcome. Visual feedback never blocks the real input.
+
+## Start free with OpenCode CLI
+
+codeSkydive integrates **OpenCode CLI** as an agent runner. Install OpenCode CLI and choose it in **Settings → Model** to use its **free models** from the built-in command bar — no separate API key is required to get started. Free-model availability and limits follow OpenCode's current offering. When you want a different model, switch to a local runtime or your own API provider; the interface and task flow stay the same.
 
 ## How it compares
 
@@ -49,7 +62,8 @@ These are fresh recordings from the current Windows build, made for this reposit
 | Result | Five states with per-step evidence and a hint | Model interprets a screenshot | Usually a simple success/error response |
 | Local verification | Readback, snapshots, conditions and timing | Mostly model self-description | Usually left to the caller |
 | Windows execution | Rust helper using UIA, MSAA and Win32 | Provider-specific implementation | Depends on the wrapper |
-| Models | Local, OpenAI-compatible or hosted relay | Tied to the provider | Depends on the wrapper |
+| Models | Local, OpenAI-compatible, hosted relay or OpenCode CLI | Tied to the provider | Depends on the wrapper |
+| Free start | OpenCode CLI free models | Provider app or account | Depends on the wrapper |
 | Clients | Any MCP client | Tied to the provider's app/API | Any MCP client |
 
 The comparison is architectural, not a controlled timing or cost benchmark. codeSkydive does not claim to replace your model; it gives your model a safer, verifiable way to use a computer. Only the codeSkydive figures in the next section were measured in this repository.
