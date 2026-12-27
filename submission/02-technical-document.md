@@ -18,7 +18,7 @@ codeSkydive 把这一循环的重心移回本地：模型提交意图，服务�
 
 接口层保留两个核心工具：`observe` 返回应用的无障碍树、元素索引、窗口与 frame、可选截图和 OCR 文本；`act` 在一次调用内执行整段步骤计划。服务端按应用泳道调度计划，解析明确目标，按策略路由输入，使用本地状态与前后快照验证结果，并返回统一的五态 `ActionResult`。
 
-执行层由 Windows 上的 Rust helper 完成 UIA、MSAA、Win32、截图与输入；产品层由 WinUI 3 应用呈现命令栏、结果卡与状态；DSH 同源动画器负责桌面、应用与任务栏的统一 CUA 反馈。macOS 作为项目已有平台，只在公开基准对照中出现。
+执行层由 Windows 上的 Rust helper 完成 UIA、MSAA、Win32、截图与输入；产品层由 WinUI 3 应用呈现命令栏、结果卡与状态；DSH 同源动画器负责桌面、应用与任务栏的统一 CUA 反馈。macOS 作为项目已有平台保留在仓库中。
 
 ## 1.3 主要贡献
 
@@ -30,7 +30,7 @@ codeSkydive 把这一循环的重心移回本地：模型提交意图，服务�
 
 ## 1.4 数据口径
 
-本文件中的 **Windows 数据**来自 2026-12-27 当前 Windows 11 x64 工作区的构建、测试与本机运行观测。**macOS 数据**来自仓库公开基准，仅作方法与已有平台的对照，不参与 Windows 结论。两类数据分别在第 7、8 章呈现，统计口径不合并。
+本文件中的 **Windows 数据**来自 2026-12-27 当前 Windows 11 x64 工作区的构建、测试与本机运行观测。macOS 端作为已有平台保留在仓库中；本文件不报告 macOS 性能数据。第 7 章给出 Windows 验证，第 8 章说明平台口径与验证边界。
 
 # 第2章　总体架构与请求生命周期
 
@@ -265,26 +265,15 @@ Node 测试覆盖协议、结果契约、验证、快照、线程/泳道、CUA �
 
 这些是本机、本分辨率与 DPI 下的记录，用来说明当前实现的可运行路径；它们不等价于所有 Windows 环境的性能保证。
 
-# 第8章　Windows 与 macOS 数据对照
+# 第8章　Windows 验证与平台口径
 
 ## 8.1 Windows 当前构建（本次开发）
 
 Windows 的直接证据是构建、回归与运行观测：Node 1343 项（1336 通过、7 跳过、0 失败）、TypeScript 通过、Rust 105 通过、WinUI Release 0 错误、42 个既有分析器警告；纯打开应用 0 模型轮次、5 ms 收尾；桌面、应用与任务栏目标框均能被解析并绑定到同一套 CUA 反馈。Windows 尚无完整的长任务任务集基准，因此不报告 Windows 任务成功率或成本中位数。
 
-## 8.2 macOS 公开基准（仅作对照）
+## 8.2 平台口径与验证边界
 
-| 指标 | codeSkydive | 对照 | 口径 |
-|---|---|---|---|
-| Mac 日常任务 | 10/10，中位 5.3 s | Skydive 9/10、10.2 s；Freefall 4/10、14.7 s | 10 项任务、独立回读 |
-| 模型轮次 | 3 | 分步 computer use 7 | 同任务、macOS、4 次 |
-| 任务时间 / 成本 | 19.6 s / $0.17 | 22.9 s / $0.43 | 同上 |
-| 四模型 × 三工具 | 108 次运行全部通过；中位 12.2 s / 21,857 tokens | agent-desktop 18.9 s / 73,378；Cua Driver 38.8 s / 228,887 | 独立回读、全部通过 |
-| 本地 grounding | 20/20 命中；流式 557 ms、非流式 692 ms | — | Qwen4，20 个按钮 |
-| Built-in agent（Calculator） | local Qwen4 9/10、5.0 s；Gemma 4 26B 10/10、19.9 s；Gemini Live 10/10、2.9 s | — | 各 10 次、显示独立核验 |
-
-## 8.3 对照边界
-
-Windows 数据回答“当前 Windows 实现能否构建、能否通过回归、能否执行真实目标”；macOS 数据回答“在已有平台的公开基准中，意图级调用与本地验证达到什么量级”。任务集、模型、操作系统和统计方法不同，不能互相换算。把 macOS 的成功率写进 Windows 结论，或者用测试数量替代任务成功率，都不成立。
+Windows 数据回答“当前 Windows 实现能否构建、能否通过回归、能否执行真实目标”。任务集、模型、操作系统和统计方法不同，不能互相换算。测试数量不能替代任务成功率。
 
 # 第9章　讨论、边界与结论
 
@@ -312,7 +301,7 @@ Windows 端仍为 preview。Chromium/Electron 后台路径在缺少 CDP 时可�
 
 ## 9.4 结论
 
-codeSkydive 在 Windows 上实现了从意图到执行、验证与反馈的完整闭环：意图级 MCP 减少了模型轮次，五态 `ActionResult` 让成功与失败可区分，快照与所有权机制支撑并发安全，Rust helper 把 Windows 目标、输入与安全边界落到执行层，DSH CUA 动画器为桌面、应用与任务栏提供统一且不阻塞执行的反馈。Windows 当前构建已通过测试与构建验证；macOS 公开基准作为独立对照保留，二者不混淆。
+codeSkydive 在 Windows 上实现了从意图到执行、验证与反馈的完整闭环：意图级 MCP 减少了模型轮次，五态 `ActionResult` 让成功与失败可区分，快照与所有权机制支撑并发安全，Rust helper 把 Windows 目标、输入与安全边界落到执行层，DSH CUA 动画器为桌面、应用与任务栏提供统一且不阻塞执行的反馈。Windows 当前构建已通过测试与构建验证；本文件不报告 macOS 性能基准。
 
 ## 9.5 参考资料
 
@@ -336,4 +325,4 @@ Node 服务、Rust helper 与 WinUI 3 宿主保持分层；意图级接口只暴
 
 ## A.3 可复现性
 
-Windows 路径：`npm ci` → `cargo build --release --manifest-path native-win/Cargo.toml` → `.\app-win\build.ps1` → 启动 → `/health` 与 `doctor` → 计算器/任务栏/纯打开应用 → `node test/run.js`、`npm run typecheck`、`cargo test`。当前结果：Node 1343 项（1336 通过、7 跳过、0 失败）、TypeScript 通过、Rust 105 通过、WinUI Release 0 错误、42 个既有分析器警告；纯打开记事本 0 模型轮次、0 tool calls、5 ms。仓库须以细粒度 Git 历史记录真实演进；Windows 尚无长任务基准，macOS 公开基准单独列出，不冒充 Windows 结果。
+Windows 路径：`npm ci` → `cargo build --release --manifest-path native-win/Cargo.toml` → `.\app-win\build.ps1` → 启动 → `/health` 与 `doctor` → 计算器/任务栏/纯打开应用 → `node test/run.js`、`npm run typecheck`、`cargo test`。当前结果：Node 1343 项（1336 通过、7 跳过、0 失败）、TypeScript 通过、Rust 105 通过、WinUI Release 0 错误、42 个既有分析器警告；纯打开记事本 0 模型轮次、0 tool calls、5 ms。仓库以细粒度 Git 历史记录真实演进；Windows 尚无长任务基准，因此不报告 Windows 任务成功率。

@@ -4,24 +4,24 @@
 
 **建议赛道：** AI 创新应用挑战赛（个人赛 / Vibe Coding）
 
-**范围：** codeSkydive 整体软件覆盖 macOS 与 Windows；本提交包以 Windows 11 x64 新增开发与验证为主要证明，macOS 作为已有平台与公开基准对照。
+**范围：** codeSkydive 整体软件覆盖 macOS 与 Windows；本提交包以 Windows 11 x64 的当前构建与验证为主要证明，macOS 作为已有平台保留在仓库中；本包不报告 macOS 性能基准。
 
 # 第1章　官方要求与本包状态
 
 | 官方要求 | 评审要点 | 本包对应材料 | 当前状态 |
 |---|---|---|---|
 | 公开 GitHub/Gitee 仓库或评审访问权限 | 未登录浏览器可读，代码可构建 | <https://github.com/xhe303708-tech/codeSkydive> | **已完成**：公开仓库已推送，`main` 公开可读 |
-| 完整细粒度 Git 历史 | 按真实功能演进，不伪造时间 | 提交历史 + `submission/` | **已完成**：本轮按功能拆分为 22 个提交，不改写历史日期，工作区干净 |
+| 完整细粒度 Git 历史 | 按真实功能演进，不伪造时间 | 提交历史 + `submission/` | **已完成**：本轮按真实功能拆分为 22 个功能提交，并有后续清理提交，不改写历史日期，工作区干净 |
 | AI 对话 Prompt 快照，至少 3 个核心迭代 | 用户 Prompt、AI 处理、人工纠偏 | `prompts/00`–`04`、`evidence/`、`03-ai-collaboration-report.md` | **文字材料已齐**：01–04 正文为用户 Prompt 与实现记录，附录保留逐字原始口述；上传格式待门户确认 |
 | README 与 10 分钟复现 | 安装、构建、依赖、复现命令 | 根 `README.md`、`04-10-minute-reproduction.md` | **Windows 路径已写**：公开仓库推送后需从无登录浏览器验证 |
 | 5–8 分钟 MP4，≥1080p，普通话，≥2 分钟 AI 协同 | 真实产品画面与真实协同过程 | `05-demo-video-script.md` | **待录制**：尚无比赛成片 |
-| 技术文档 PDF，≤30 页 | 意图控制、架构、验证与可复现性 | `02-technical-document.md`、Word/PDF | **已重新生成并核对**：技术文档 PDF 18 页，四份主报告 Word/PDF 均已更新 |
+| 技术文档 PDF，≤30 页 | 意图控制、架构、验证与可复现性 | `02-technical-document.md`、Word/PDF | **已重新生成并核对**：技术文档 PDF 17 页，四份主报告 Word/PDF 均已更新 |
 | AI 使用与资源引用、原创性说明 | 区分基础、本轮工作与第三方资源 | `03-ai-collaboration-report.md`、`NOTICE.md`、`LICENSE` | **已提供并重新生成** |
 | 报名信息 | 赛道、组别等 | 门户报名记录 | **已由本人在门户确认；公开仓库不展示个人身份信息** |
 
 # 第2章　官方入口与赛道判断
 
-官方提交页：<https://submit.zenloria.cn/submit>；大赛官网：<https://www.boxuegu.com/match/>；AI 创新应用挑战赛规则页：<https://m.saikr.com/vse/2026AICXYY>。最终赛道、组别和动态字段以报名 UID 在门户查询结果为准。
+官方提交页：<https://submit.zenloria.cn/submit>；大赛官网：<https://www.boxuegu.com/match/>；AI 创新应用挑战赛规则页：<https://m.saikr.com/vse/2026AICXYY>。最终赛道、组别和动态字段以报名账号在门户查询结果为准。
 
 | 赛道 | 形态 | 与 codeSkydive 的匹配 |
 |---|---|---|
@@ -43,17 +43,17 @@ AI 创新应用赛道不要求作品必须是 Web，也不把公网在线演示�
 
 # 第4章　当前工作区事实
 
-- 公开仓库已创建并推送：<https://github.com/xhe303708-tech/codeSkydive>；当前分支 `main` 跟踪 `origin/main`，工作区干净。本轮按真实功能拆分为 22 个提交，未改写历史日期。
+- 公开仓库已创建并推送：<https://github.com/xhe303708-tech/codeSkydive>；当前分支 `main` 跟踪 `origin/main`，工作区干净。本轮按真实功能拆分为 22 个功能提交，并有后续清理提交，未改写历史日期。
 - 2026-12-27 已重新执行验证：Node 1343 项（1336 通过、7 跳过、0 失败）、TypeScript 通过、Rust 105 通过、WinUI Release 0 错误（42 个既有分析器警告）。
 - 当前 Windows 运行观测：启动约 0.686 s 出现、约 2.4 s 移交 HUD；纯打开记事本 0 模型轮次、0 tool calls、5 ms；桌面、计算器与任务栏目标框均可解析。
-- 提交前审计已完成：临时预览/测试录像/内部审核报告与调试符号已加入忽略规则；12 份内部文档中的本机用户路径已脱敏；站点旧橙色 logo 与 favicon 已替换为当前蓝紫花形标识；未发现真实 API Key、私钥或私人路径。
-- 审计发现的遗留项：`design/icon/` 下的 macOS 图标源（`AppIcon.appiconset`、`codeSkydive.icon`、`.icns`）仍是旧橙色图形。该目录用于 macOS 打包，不在 Windows 比赛提交包内；如需全仓库统一品牌，需在 macOS 环境重新生成并验证。
-- 四份主报告（申报书 11 页、技术文档 18 页、AI 协同报告 9 页、复现指南 9 页）及对应 Word 已按新 Markdown 重新生成并同步 Rust 105 项测试数据；helper 卡死修复的具体验证过程仍需补写；答辩演示与产品说明仍待最终复核。
+- 提交前审计已完成：临时预览/测试录像/内部审核报告与调试符号已加入忽略规则；12 份内部文档中的本机用户路径已脱敏；站点与提交材料的 logo 与 favicon 已统一为当前蓝紫花形标识；未发现真实 API Key、私钥或私人路径。
+- macOS 品牌资源已按当前蓝紫花形母版重新生成：`design/icon/AppIcon.appiconset/`、`codeSkydive.icns`、Dock/设置图标、菜单栏模板、光标 companion 与 DMG 背景均已更新；旧矢量源和旧圆环绘制代码已移除。
+- 四份主报告（申报书 11 页、技术文档 17 页、AI 协同报告 9 页、复现指南 8 页）及对应 Word 已按新 Markdown 重新生成并同步 Rust 105 项测试数据；helper 卡死修复的具体验证过程仍需补写；旧版答辩 PPT/PDF 与产品说明已移除。
 - 尚未完成：演示视频、门户最终上传与回执。
 
 # 第5章　提交前关键路径
 
-1. 用报名 UID 查询赛道、组别与动态字段，保存表单要求。
+1. 用报名账号查询赛道、组别与动态字段，保存表单要求。
 2. 公开仓库已创建并推送至 <https://github.com/xhe303708-tech/codeSkydive>；提交前用未登录浏览器确认可读。
 3. 打开已生成的申报书与技术文档 PDF，确认个人信息、图表、目录页码与页数上限。
 4. 按 `05-demo-video-script.md` 录制 Windows 真实画面与 AI 协同过程，导出 1080p MP4。

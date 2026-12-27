@@ -4,15 +4,15 @@
 
 **记录时间：** 2026-12-27
 
-**角色：** 本指南覆盖 Windows 端构建与验证；codeSkydive 整体软件还包含 macOS 端与共享 Node.js 服务，macOS 在最后作已有平台与公开基准对照。
+**角色：** 本指南覆盖 Windows 端构建与验证；codeSkydive 整体软件还包含 macOS 端与共享 Node.js 服务。macOS 作为已有平台保留，但不在本指南中构建或报告性能基准。
 
 # 第1章　范围与环境
 
 ## 1.1 范围
 
-本指南在 Windows 11 上从源码构建 codeSkydive 的 Rust helper 与 WinUI 3 应用，启动本地服务，并在 10 分钟内完成协议、执行与反馈的关键核验。macOS 只作为已有平台与公开基准在末尾单列，不参与 Windows 的构建与运行结果。
+本指南在 Windows 11 上从源码构建 codeSkydive 的 Rust helper 与 WinUI 3 应用，启动本地服务，并在 10 分钟内完成协议、执行与反馈的关键核验。macOS 作为已有平台保留，不在本指南中运行或报告基准。
 
-首次下载 .NET、Windows App SDK 与 Rust crates 的时间取决于网络；依赖缓存就绪时，构建与测试通常在数分钟内完成。下面的 10 分钟流程以缓存就绪为前提。当前公开仓库与视频尚待参赛者提交，本指南中的 `<仓库地址>` 在仓库创建后替换。
+首次下载 .NET、Windows App SDK 与 Rust crates 的时间取决于网络；依赖缓存就绪时，构建与测试通常在数分钟内完成。下面的 10 分钟流程以缓存就绪为前提。当前公开仓库与视频尚待参赛者提交，公开仓库地址为 <https://github.com/xhe303708-tech/codeSkydive>。
 
 ## 1.2 环境
 
@@ -162,16 +162,6 @@ node bin/codeskydive.js serve --port 18790
 | 纯打开记事本 | 0 模型轮次、0 tool calls、5 ms 收尾 |
 | 目标框 | `Progman` `1920×1080`；计算器 `198,359,322,534`；任务栏 `0,1032,1920,48` |
 
-## 5.3 macOS 公开基准（仅作对照）
-
-| 指标 | 结果 | 口径 |
-|---|---|---|
-| Mac 日常任务 | codeSkydive 10/10、中位 5.3 s；Skydive 9/10、10.2 s；Freefall 4/10、14.7 s | 10 项任务、独立回读 |
-| 同任务分步 computer use | 3 vs 7 轮；19.6 s vs 22.9 s；$0.17 vs $0.43 | macOS、4 次 |
-| 四模型 × 三工具 | 108 次运行全部通过；中位 12.2 s / 21,857 tokens；agent-desktop 18.9 s / 73,378；Cua Driver 38.8 s / 228,887 | 独立回读 |
-| 本地 grounding | 20/20 命中；流式 557 ms、非流式 692 ms | Qwen4，20 个按钮 |
-
-macOS 数据与本指南的 Windows 构建、测试与运行核验相互独立。
 
 # 第6章　故障排查与记录
 
@@ -191,8 +181,8 @@ macOS 数据与本指南的 Windows 构建、测试与运行核验相互独立�
 
 ## 6.2 保存的证据
 
-复现完成后保存：构建与测试终端摘要（含退出码）、`/health` 与 `doctor` 输出、启动页/HUD/结果卡/DSH 目标框截图或录屏、`git status` 与 `git log --oneline`，以及失败时的原始错误与复现步骤。分享前移除 API Key、UID、手机号、Token 与私人路径。
+复现完成后保存：构建与测试终端摘要（含退出码）、`/health` 与 `doctor` 输出、启动页/HUD/结果卡/DSH 目标框截图或录屏、`git status` 与 `git log --oneline`，以及失败时的原始错误与复现步骤。分享前移除 API Key、账号、Token 与私人路径。
 
 ## 6.3 复现边界
 
-Windows 结果来自当前工作区的自动化构建、测试与 `docs/research/` 本机验证，受机器、DPI、任务栏位置、应用版本与模型状态影响。macOS 公开基准不代表 Windows 性能；公开仓库、演示视频与门户提交仍由参赛者本人完成，未完成前不声称已经提交。
+Windows 结果来自当前工作区的自动化构建、测试与 `docs/research/` 本机验证，受机器、DPI、任务栏位置、应用版本与模型状态影响。本指南不报告 macOS 性能数据；公开仓库、演示视频与门户提交仍由参赛者本人完成，未完成前不声称已经提交。

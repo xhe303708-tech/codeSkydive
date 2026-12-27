@@ -90,7 +90,7 @@ describe("README translations and front-page coverage", () => {
   it("does not carry the former README showcases or personal data", () => {
     const forbidden = [
       "docs/images/demo-", "docs/benchmarks.md", "docs/account.md", "docs/reproduce-demos.md",
-      "openskydive.bot", "MarsDataAI", "何旭民", "郑新花", "广东岭南职业技术学院", "2126956",
+      "公开基准", "参赛者：", "学校：", "指导教师：", "报名 UID",
     ];
     for (const file of READMES) {
       for (const term of forbidden) {
