@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>codeSkydive — local computer use for any MCP agent</title>
+  <meta name="description" content="codeSkydive is a local computer-use execution layer for any MCP agent, with verifiable plans, native Windows execution and unified visual feedback.">
+  <link rel="icon" href="assets/icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="./" aria-label="codeSkydive home">
+      <img src="assets/icon.png" alt="" width="36" height="36">
+      <span>codeSkydive</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#architecture">Architecture</a>
+      <a href="#verification">Verification</a>
+      <a href="https://github.com/xhe303708-tech/codeSkydive">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Local computer use · MCP · Windows &amp; macOS</p>
+        <h1>One call for the whole intent.</h1>
+        <p class="lead">codeSkydive runs a UI plan on your computer, verifies what changed, and returns a structured result to any MCP agent. The model describes the goal; the local execution layer handles the steps.</p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/xhe303708-tech/codeSkydive">View the repository</a>
+          <a class="button" href="https://github.com/xhe303708-tech/codeSkydive/blob/main/submission/02-technical-document.pdf">Technical document</a>
+        </div>
+      </div>
+      <div class="hero-art">
+        <img src="assets/icon.png" alt="codeSkydive mark" width="240" height="240">
+      </div>
+    </section>
+
+    <section class="product" aria-label="Current Windows build">
+      <figure>
+        <img src="assets/launch.png" alt="codeSkydive Windows launch surface">
+        <figcaption>Windows launch surface</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/settings-model.png" alt="codeSkydive Windows model settings">
+        <figcaption>Model configuration</figcaption>
+      </figure>
+    </section>
+
+    <section id="features">
+      <p class="eyebrow">The execution layer</p>
+      <h2>Built for intent, verified locally.</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>Intent-level MCP</h3>
+          <p>Two core tools, <code>observe</code> and <code>act</code>. One plan can contain clicks, typing, keys, scrolling, dragging and conditional waits.</p>
+        </article>
+        <article class="card">
+          <h3>Five-state results</h3>
+          <p>Every step reports <code>confirmed</code>, <code>partial</code>, <code>unverifiable</code>, <code>suspected_noop</code> or <code>refused</code>, with evidence and a hint.</p>
+        </article>
+        <article class="card">
+          <h3>Windows native helper</h3>
+          <p>A Rust helper covers UIA, MSAA, Win32 messages, capture, target resolution and input routing over a named pipe.</p>
+        </article>
+        <article class="card">
+          <h3>Reliability by design</h3>
+          <p>Health checks bypass the worker queue, UIA and control work use separate pools, and a watchdog recovers the helper from a hard hang.</p>
+        </article>
+        <article class="card">
+          <h3>Background first</h3>
+          <p>Foreground input is requested only when the target needs it. High-risk targets, elevated windows and active user input produce explicit refusals or deferrals.</p>
+        </article>
+        <article class="card">
+          <h3>Unified feedback</h3>
+          <p>Desktop, application and taskbar targets share one CUA overlay. Visual feedback is not a precondition for the action.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <p class="eyebrow">Architecture</p>
+      <h2>A shared service, native execution, visible results.</h2>
+      <figure class="wide">
+        <img src="assets/architecture.jpg" alt="Executors connect through MCP to the Node.js service, then to the Windows Rust helper and system targets; the WinUI layer shows progress and results.">
+      </figure>
+      <p class="note">The Node.js service owns the MCP contract, planning, scheduling, waits and verification. Platform helpers own native input and capture. The desktop UI hosts the command bar, result card and cursor feedback.</p>
+    </section>
+
+    <section id="verification">
+      <p class="eyebrow">Current Windows checks</p>
+      <h2>Verified on a real desktop.</h2>
+      <div class="stats">
+        <div><strong>1343</strong><span>Node.js tests · 0 failed</span></div>
+        <div><strong>105</strong><span>Rust helper tests · 0 failed</span></div>
+        <div><strong>0</strong><span>WinUI Release errors</span></div>
+        <div><strong>0.2–0.4 ms</strong><span>helper health after the pipe is open</span></div>
+      </div>
+      <p class="note">TypeScript typecheck passed. The Windows helper doctor checks the helper, interactive session, UI Automation and window capture. A synthetic frozen-window test verified that a stuck foreground input call is released by the helper watchdog after 10 seconds.</p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="brand">
+      <img src="assets/icon.png" alt="" width="28" height="28">
+      <span>codeSkydive</span>
+    </div>
+    <p>Local computer-use execution for any MCP agent.</p>
+    <p><a href="https://github.com/xhe303708-tech/codeSkydive">GitHub</a> · <a href="https://github.com/xhe303708-tech/codeSkydive/blob/main/LICENSE">MIT License</a></p>
+  </footer>
+</body>
+</html>
