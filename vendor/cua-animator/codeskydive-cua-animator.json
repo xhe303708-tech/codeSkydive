@@ -1,0 +1,1 @@
+{"platform":"win32-x64","source":"dsh-cua-animator 0.4.0-rc.1","sha256":"16434d7b8c328b8f36f3d4f149216dd99d31420cfd544b87e19b308d227b469a","patch":"Win32.Rect.CanShowFeedback height floor 40*scale for the 48px taskbar; PointerMotion fast travel (0.14) and cooldown (0.06)"}
