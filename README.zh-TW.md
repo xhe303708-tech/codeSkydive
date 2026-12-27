@@ -12,42 +12,73 @@
 
 # codeSkydive
 
-**適用於任何 MCP Agent 的本機電腦操作執行層。**
+**給任何 AI Agent 一雙真正能操作電腦的手，而且在本機完成，並能證明操作結果。**
 
-codeSkydive 接收一項意圖，在本機執行完整的介面計畫，並回傳可驗證的結果。Agent 用一次 MCP 呼叫送出整段計畫，不必每次點擊都回到模型迴圈。
+codeSkydive 是為 AI Agent 打造的電腦操作執行層。使用者用自然語言告訴 Agent 想做什麼，Agent 把一項意圖交給 codeSkydive；codeSkydive 操作真實的桌面、應用程式或工作列，然後讀回結果、驗證是否成功，再把結果傳回 Agent。
+
+它不是另一個聊天應用程式，也不是模型本身。它是讓 AI 在真實電腦上真正有用的那一層：知道要點哪裡、怎麼輸入、什麼時候等待、失敗後如何恢復，以及如何證明事情已經完成。
 
 <p align="center"><img src="submission/assets/architecture.png" width="820" alt="codeSkydive 架構：Agent 透過 MCP 連線到 Node.js 服務；服務驅動平台 helper、WinUI 回饋層與桌面、應用程式或工作列目標"></p>
 
-## 核心能力
+## 看它如何運作
 
-- **意圖級 MCP。** 核心協定只有 `observe` 與 `act` 兩個工具。一次 `act` 可包含點擊、輸入、按鍵、捲動、拖曳與條件等待。
-- **可驗證執行。** 每一步回傳效果，而不只是 `ok`：`confirmed`、`partial`、`unverifiable`、`suspected_noop` 或 `refused`。
-- **背景優先。** 輸入預設走背景路徑，只有目標確實需要時才要求前景輸入。高風險目標、高完整性視窗與使用者正在操作的桌面會得到明確拒絕或延後。
-- **Windows 原生執行。** Rust helper 透過具名管道使用 codeSkydive 協定，涵蓋 UIA、MSAA、Win32 訊息、截圖、目標解析與輸入路由。
-- **統一視覺回饋。** 桌面、應用程式與工作列共用同一套 CUA 覆蓋層，顯示指標、按壓回饋、目標邊框與提示。回饋不是動作的前置條件。
-- **本機優先的定位。** 元素、文字與本機視覺路徑優先於遠端模型；密碼欄位與憑證介面會在雲端請求前 fail-closed。
+下面兩段動畫都是為本儲存庫新錄製的目前 Windows 版本真實執行畫面。
+
+<p align="center"><img src="docs/images/codeskydive-calculator.gif" width="340" alt="codeSkydive 驅動 Windows 計算機：按 Esc，再輸入 12+30=，螢幕顯示 42"><br><sub><b>計算機 · Windows 原生 helper。</b>codeSkydive 清空顯示並輸入 <code>12+30=</code>，目前版本讀回 <code>42</code>。真實螢幕錄製。</sub></p>
+
+<p align="center"><img src="docs/images/codeskydive-2048.gif" width="440" alt="codeSkydive 透過瀏覽器 CDP 通道在 Microsoft Edge 中玩 2048；12 次方向鍵讓分數從 20 變成 80，並合成 16"><br><sub><b>2048 · 瀏覽器 CDP 路徑。</b>透過 codeSkydive 的瀏覽器 CDP 通道送出 12 次方向鍵：分數 20 → 80，並合成出 16。真實瀏覽器錄製。</sub></p>
+
+## 你可以用它做什麼
+
+- **透過任何 MCP Agent 操作任何應用程式。** 連接 Claude Code、OpenCode、DeepSeek Harness 或任何 MCP 用戶端，用一句話說明目標；Agent 不需要為每個按鈕重新發明一個工具。
+- **一句話變成整段計畫。** 開啟應用程式、點擊元素、輸入文字、按鍵、捲動、拖曳、視覺定位、條件等待與結果驗證，都可以放進一次 `act` 呼叫。
+- **操作真實桌面。** 桌面圖示、應用程式視窗與 Windows 工作列都是正式目標。原生 helper 以 UIA、MSAA 與 Win32 執行輸入，並回傳介面發生了什麼變化。
+- **瀏覽器也能自動化。** Chromium 頁面可以走快速 CDP 路徑；不適用的頁面回退到真實鍵盤與滑鼠。上面的 2048 動畫就是這條路徑。
+- **處理日常任務。** 計算機與記事本、表單與設定視窗、批次點擊、試算表儲存格、檔案對話框、2048 這類瀏覽器遊戲，以及各種重複的桌面操作。
+- **模型由你選擇。** 可以使用本機模型、OpenAI 相容端點或託管轉送服務；API Key 只保存在本機設定。
+- **把控制權留在使用者手上。** 預設優先使用背景輸入，需要前景時必須有明確理由。密碼欄位與憑證介面會在送出雲端請求前 fail-closed；高風險應用程式、高完整性視窗以及使用者正在操作時會明確拒絕或延後。
+- **讓操作過程看得見。** 內建的文字/語音指令列、結果卡與 CUA 游標覆蓋層會顯示目標、動作與結果；視覺回饋不會阻塞真實輸入。
+
+## 與其他方案的差異
+
+| | **codeSkydive** | ChatGPT / Operator 這類模型內 computer use | 單步 MCP 電腦操作封裝 |
+|---|---|---|---|
+| 產品形態 | 任何 MCP Agent 可呼叫的本機執行層 | 由模型驅動的 Agent 產品體驗 | 一次曝露一個動作的 MCP 工具 |
+| 任務單位 | 一次 `act` 包含多個步驟 | 模型迴圈：截圖 → 思考 → 動作，每次一個動作 | 每個動作一次工具呼叫 |
+| 等待 | 本機條件與逾時控制 | 由模型決定下一輪 | 通常交給呼叫端或模型 |
+| 結果 | 五種狀態、逐步證據與提示 | 模型自行解讀截圖 | 通常是簡單的成功/失敗 |
+| 本機驗證 | 讀回、快照、條件與時間 | 主要依賴模型自述 | 通常留給呼叫端 |
+| Windows 執行 | 以 UIA、MSAA、Win32 為基礎的 Rust helper | 供應商自己的實作 | 取決於封裝 |
+| 模型選擇 | 本機、OpenAI 相容或託管轉送 | 綁定供應商 | 取決於封裝 |
+| 用戶端 | 任何 MCP 用戶端 | 綁定供應商的應用程式/API | 任何 MCP 用戶端 |
+
+這張表是架構層面的比較，不是經過控制的耗時或成本實測。codeSkydive 不聲稱取代模型；它給模型一套更安全、可驗證的電腦操作能力。下面的數字只來自本儲存庫目前 codeSkydive 版本的實測。
 
 ## 目前的 Windows 版本
 
-Windows 產品是共享服務之上的 WinUI 3 外殼：啟動頁、指令列、結果卡、設定、系統匣、語音輸入與 CUA 覆蓋層。
+Windows 產品是共享 Node.js 服務之上的 WinUI 3 外殼：啟動頁、指令列、結果卡、設定、系統匣、語音輸入與 CUA 覆蓋層。
 
 <p align="center"><img src="submission/assets/launch-current.png" width="360" alt="codeSkydive Windows 啟動頁"><br><sub>目前的 Windows 啟動頁。</sub></p>
 
 <p align="center"><img src="submission/assets/settings-model-current.png" width="620" alt="codeSkydive Windows 模型設定"><br><sub>目前 Windows 應用程式的模型設定介面。</sub></p>
 
-目前版本包含面向真實桌面的可靠性路徑：健康檢查由 helper 管道讀取執行緒直接回覆，UIA 與控制操作使用獨立工作池；目前景輸入呼叫或請求長時間無法完成時，看門狗會重新啟動 helper。因此目標視窗無回應時，不會讓語音預檢與後續輸入無限排隊。
+helper 針對真實桌面做了可靠性處理：健康檢查由管道讀取執行緒直接回覆，UIA 與控制操作使用獨立工作池；目前景輸入呼叫或請求長時間無法完成時，看門狗會重新啟動 helper。無回應的目標視窗無法再讓語音預檢與後續輸入無限排隊。
 
-## 驗證結果
+## CUA 與實機測試
 
-| 檢查項目 | 指令 | 目前結果 |
+| 檢查或展示 | 證明了什麼 | 結果 |
 |---|---|---|
-| Node.js 測試 | `npm test` | 1343 項：1336 通過，7 略過，0 失敗 |
-| TypeScript | `npm run typecheck` | 通過 |
-| Rust helper | `cargo test --manifest-path native-win/Cargo.toml` | 105 通過，0 失敗 |
-| WinUI Release | `.\app-win\build.ps1` | 0 錯誤，42 個分析器警告 |
-| Helper 自我檢查 | `node bin/codeskydive.js doctor` | helper、互動工作階段、UIA 與視窗擷取探測通過 |
+| 計算機，原生 helper | 在真實 Windows 應用程式上完成點擊/鍵盤投遞與讀回 | `12+30=` → **42**；上方動畫 |
+| Edge 中的 2048，瀏覽器 CDP 路徑 | 透過 codeSkydive 的 CDP 通道送出瀏覽器鍵盤輸入 | 12 次移動；分數 **20 → 80**；合成 **16** 方塊；上方動畫 |
+| CUA 回饋測試套件 | 目標綁定、游標覆蓋層與工作列目標 | `test/cua-animator-ui.test.js`、`test/cua-objects*.test.js`、`test/win-taskbar.test.js` 在完整套件中通過 |
+| 凍結視窗看門狗 | 卡住的前景輸入呼叫不會拖垮 helper | 合成測試：前景輸入鎖卡住 **10 s** 後 helper 自動重新啟動 |
+| Node.js 套件 | 服務、Agent、執行器、語音、平台與回歸 | **1343 項 — 1336 通過，7 略過，0 失敗** |
+| TypeScript | 服務型別 | **通過** |
+| Rust helper | Windows 原生執行 | **105 通過，0 失敗** |
+| WinUI Release | Windows 產品建置 | **0 錯誤，42 個分析器警告** |
+| Helper 自我檢查 | 桌面工作階段、UI Automation 與視窗擷取 | helper、互動工作階段、UIA 與擷取探測通過 |
 
-helper 管道開啟後，直連健康檢查為 0.2–0.4 ms。合成的凍結視窗測試中，目前景輸入呼叫被掛起，看門狗在 10 秒後重新啟動 helper。Windows 長任務基準尚未完成，因此這裡不報告 Windows 任務成功率。
+helper 管道開啟後，直連健康檢查為 **0.2–0.4 ms**。Windows 長任務基準尚未完成，因此這裡不報告 Windows 任務成功率。完整的機器可讀資料與文件證據位於 `submission/` 與 `test/`。
 
 ## 快速開始
 
