@@ -1,4 +1,4 @@
-# Local taskbar and fast-motion patches
+# Local taskbar, fast-motion and capture patches
 
 Source: `@deepseek-ai/dsh-cua-animations` `0.4.0-rc.1`, `native/windows/animator/Win32.cs`.
 The minimum feedback height on Windows 11's primary taskbar:
@@ -28,6 +28,32 @@ than a gate. The visible motion is shortened to match that millisecond-level res
 A head move now takes 56-231 ms instead of 160-660 ms, and a click's ripple no longer holds the
 next pointer move for 200 ms after its release. The press ripple itself keeps the upstream
 timing and look.
+
+## Capturable feedback for screen recordings
+
+Source: the same package's `native/windows/animator/WindowBorder.cs` and
+`native/windows/animator/WindowFeedback.cs`. Upstream marks the border, hint pill and pointer
+windows with `WDA_EXCLUDEFROMCAPTURE` (`0x11`), so OBS display capture, Windows screen recording
+and screenshot tools omit the complete CUA animation even though it is visible on screen.
+codeSkydive uses the same animation as visible product UI and needs it in recorded demos, so the
+local build sets `WDA_NONE` (`0`) on all three windows:
+
+```diff
+- else if (!SetWindowDisplayAffinity(Handle, 0x11))
++ else if (!SetWindowDisplayAffinity(Handle, 0))
+```
+
+```diff
+- if (!SetWindowDisplayAffinity(HintSource.Handle, 0x11))
++ if (!SetWindowDisplayAffinity(HintSource.Handle, 0))
+...
+- if (!SetWindowDisplayAffinity(PointerSource.Handle, 0x11))
++ if (!SetWindowDisplayAffinity(PointerSource.Handle, 0))
+```
+
+These windows contain only codeSkydive's pointer, press/ripple, target border and operating hint;
+they carry no user content. The HUD, output card and Windows launch intro in codeSkydive already
+stay capturable, so recordings now match what the user sees.
 
 The rebuilt executable keeps the upstream assembly and is renamed to
 `codeskydive-cua-animator.exe` with its matching `.config`. The source is MIT licensed; see

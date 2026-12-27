@@ -2,6 +2,7 @@
 // target-window metadata in step events, and the WinUI companion integration.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -18,8 +19,16 @@ test("DSH CUA animation runtime is vendored with its MIT license and packaging",
   assert.match(license, /MIT License/);
   assert.match(license, /Copyright \(c\) 2026 DeepSeek/);
   assert.match(read("vendor/cua-animator/README.md"), /dsh-cua-animations/);
-  assert.match(read("vendor/cua-animator/PATCH.md"), /Height >= 40 \* scale/);
-  assert.match(read("vendor/cua-animator/codeskydive-cua-animator.json"), /taskbar/);
+  const patch = read("vendor/cua-animator/PATCH.md");
+  assert.match(patch, /Height >= 40 \* scale/);
+  assert.match(patch, /WDA_NONE/);
+  assert.match(patch, /SetWindowDisplayAffinity\(Handle, 0\)/);
+  assert.match(patch, /SetWindowDisplayAffinity\(HintSource\.Handle, 0\)/);
+  assert.match(patch, /SetWindowDisplayAffinity\(PointerSource\.Handle, 0\)/);
+  const record = JSON.parse(read("vendor/cua-animator/codeskydive-cua-animator.json"));
+  assert.match(record.patch, /taskbar/);
+  assert.match(record.patch, /WDA_NONE/);
+  assert.equal(record.sha256.toLowerCase(), createHash("sha256").update(readFileSync(animatorExe)).digest("hex"));
   assert.match(read("NOTICE.md"), /dsh-cua-animations/);
   const project = read("app-win/src/codeSkydive.Win/codeSkydive.Win.csproj");
   assert.ok(project.includes('vendor\\cua-animator\\**'));

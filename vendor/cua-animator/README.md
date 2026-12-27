@@ -2,10 +2,11 @@
 
 This directory carries the Windows native animator from DeepSeek Harness's
 `@deepseek-ai/dsh-cua-animations` package, version `0.4.0-rc.1` (MIT License), rebuilt with the
-taskbar size-floor and fast-motion changes recorded in [`PATCH.md`](PATCH.md). It is the
-implementation of the computer-use feedback UI: the virtual pointer and its press/ripple,
-drag and tether animation, the cobalt target-window border, the hint pill, and their
-presence/timeout lifecycle.
+taskbar size-floor, fast-motion and capture-visible changes recorded in [`PATCH.md`](PATCH.md).
+It is the implementation of the computer-use feedback UI: the virtual pointer and its
+press/ripple, drag and tether animation, the cobalt target-window border, the hint pill, and
+their presence/timeout lifecycle. The pointer, border and hint are deliberately capturable so
+OBS and Windows screen recordings include the complete animation.
 
 The executable is renamed from `dsh-cua-animator.exe` to `codeskydive-cua-animator.exe` and
 its matching configuration file is renamed with it. The machine code and dependencies were

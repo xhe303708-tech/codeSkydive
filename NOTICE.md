@@ -54,8 +54,10 @@ The Windows CUA feedback overlay (virtual pointer, press/ripple, drag tether, wi
 and hint pill) uses the native animator from
 [DeepSeek Harness `dsh-cua-animations`](https://github.com/deepseek-ai/deepseek-harness), version
 `0.4.0-rc.1` (Copyright (c) 2026 DeepSeek, MIT License). The runtime is vendored under
-`vendor/cua-animator/` with its original license and provenance; only the executable/config
-file names were changed for codeSkydive. The overlay behavior and timings intentionally match
+`vendor/cua-animator/` with its original license and provenance. The executable and config file
+names were changed for codeSkydive; the local patches are recorded in `vendor/cua-animator/PATCH.md`
+and keep the taskbar-sized feedback, shorten pointer travel/cooldown, and make the CUA pointer,
+border and hint visible to screen recordings. The overlay artwork and behavior otherwise follow
 the upstream CUA animation UI.
 
 ## Model makers' marks
